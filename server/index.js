@@ -4,6 +4,10 @@ import cors from "cors";
 
 import connectDB from "./config/database.js";
 import authRoutes from "./routes/authRoutes.js";
+import { initializeMatch } from "./services/matchService.js";
+import { configureBallRetention } from "./config/ballRetention.js";
+import { startSimulator } from "./services/simulatorService.js";
+import matchRoutes from "./routes/matchRoutes.js";
 
 dotenv.config();
 
@@ -23,6 +27,8 @@ app.get("/api/health", (req, res) => {
 // Authentication routes
 app.use("/api/auth", authRoutes);
 
+app.use("/api/matches", matchRoutes);
+
 const PORT = process.env.PORT || 5000;
 
 // Start server
@@ -35,8 +41,16 @@ const startServer = async () => {
 
     await connectDB();
 
+    await configureBallRetention();
+
+    await initializeMatch();
+
     app.listen(PORT, () => {
+
         console.log(`Server running on port ${PORT}`);
+
+        startSimulator("demo", 3000);
+
     });
 };
 
