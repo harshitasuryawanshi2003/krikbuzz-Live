@@ -6,6 +6,7 @@ import Team from "../models/Team.js";
 
 import { generateDelivery } from "../utils/generateDelivery.js";
 import { formatBall } from "../utils/formatBall.js";
+import { broadcastToMatch } from "../websocket/socketHub.js";
 
 import {
     applyDelivery,
@@ -19,7 +20,7 @@ import {
     startNextCycle
 } from "./matchService.js";
 
-export const simulateBall = async (matchId = "demo") => {
+export const simulateDelivery = async (matchId = "demo") => {
 
     const session = await mongoose.startSession();
 
@@ -139,6 +140,8 @@ export const simulateBall = async (matchId = "demo") => {
 
         });
 
+        broadcastToMatch(matchId, result.ball);
+
         return result;
 
     } finally {
@@ -149,6 +152,21 @@ export const simulateBall = async (matchId = "demo") => {
 
 let timer = null;
 let isRunning = false;
+
+export const simulateBall = async (matchId = "demo") => {
+
+    if (isRunning) {
+        return null;
+    }
+
+    isRunning = true;
+
+    try {
+        return await simulateDelivery(matchId);
+    } finally {
+        isRunning = false;
+    }
+};
 
 export const startSimulator = (
     matchId = "demo",
@@ -162,16 +180,13 @@ export const startSimulator = (
 
     const tick = async () => {
 
-        if (isRunning) {
-            return;
-        }
-
-        isRunning = true;
-
         try {
 
-            const { ball, match } =
-                await simulateBall(matchId);
+            const result = await simulateBall(matchId);
+
+            if (!result) return;
+
+            const { ball, match } = result;
 
             console.log(
                 `[Cycle ${ball.cycleId}] ` +
@@ -183,9 +198,7 @@ export const startSimulator = (
             );
 
             if (match.status === "completed") {
-                console.log(
-                    match.previousResult.message
-                );
+                console.log(match.previousResult.message);
             }
 
         } catch (error) {
@@ -195,9 +208,6 @@ export const startSimulator = (
                 error.message
             );
 
-        } finally {
-
-            isRunning = false;
         }
     };
 

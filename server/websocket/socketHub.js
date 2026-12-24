@@ -1,0 +1,194 @@
+import { WebSocketServer, WebSocket } from "ws";
+import Match from "../models/Match.js";
+import Ball from "../models/Ball.js";
+import { formatBall } from "../utils/formatBall.js";
+
+let wss = null;
+
+const sendBall = (socket, ball) => {
+
+    if (socket.readyState !== WebSocket.OPEN) {
+        return;
+    }
+
+    if (ball.seq <= socket.lastSeq) {
+        return;
+    }
+
+    socket.send(JSON.stringify(ball));
+
+    socket.lastSeq = ball.seq;
+};
+
+export const initializeWebSocket = (server) => {
+
+    wss = new WebSocketServer({
+        server,
+        path: "/ws",
+        maxPayload: 16 * 1024
+    });
+
+    wss.on("connection", async (socket, request) => {
+
+        socket.isAlive = true;
+
+        socket.on("pong", () => {
+            socket.isAlive = true;
+            console.log("Pong received from client");
+        });
+
+        socket.on("error", (error) => {
+            console.error("Socket error:", error.message);
+        });
+
+        socket.on("close", () => {
+            console.log("Client disconnected");
+        });
+
+        try {
+
+            const url = new URL(
+                request.url,
+                "http://localhost"
+            );
+
+            const matchId = url.searchParams.get("matchId");
+
+            const since = Number(
+                url.searchParams.get("since") ?? 0
+            );
+
+            if (
+                !matchId ||
+                !Number.isSafeInteger(since) ||
+                since < 0
+            ) {
+                socket.close(1008, "Invalid parameters");
+                return;
+            }
+
+            // Initialize subscription before database queries
+            socket.matchId = matchId;
+            socket.lastSeq = since;
+            socket.isReplaying = true;
+            socket.buffer = [];
+
+            const match = await Match.findOne({
+                matchId
+            }).lean();
+
+            if (!match) {
+                socket.close(1008, "Match not found");
+                return;
+            }
+
+            if (since > match.lastSeq) {
+                socket.close(1008, "Invalid sequence");
+                return;
+            }
+
+            const replayUntil = match.lastSeq;
+
+            // Fetch missed deliveries
+            const missedBalls = await Ball.find({
+                matchId,
+                seq: {
+                    $gt: since,
+                    $lte: replayUntil
+                }
+            }).sort({ seq: 1 }).lean();
+
+            // Send historical deliveries
+            for (const ball of missedBalls) {
+                sendBall(socket, formatBall(ball));
+            }
+
+            // Send deliveries generated during replay
+            socket.buffer.sort((a, b) => a.seq - b.seq);
+
+            for (const ball of socket.buffer) {
+                sendBall(socket, ball);
+            }
+
+            // Switch to live mode
+            socket.buffer = [];
+            socket.isReplaying = false;
+
+            console.log(
+                `Client subscribed to ${matchId}, ` +
+                `replayed ${missedBalls.length} balls`
+            );
+
+        } catch (error) {
+
+            console.error("WebSocket error:", error.message);
+
+            socket.close(1011, "Internal server error");
+        }
+
+    });
+
+    console.log("WebSocket server initialized");
+
+    const heartbeatInterval = setInterval(() => {
+
+        for (const client of wss.clients) {
+
+                if (client.isAlive === false) {
+
+                    console.log("Terminating inactive client");
+
+                    client.terminate();
+
+                    continue;
+                }
+
+                if (client.readyState !== WebSocket.OPEN) {
+                    continue;
+                }
+
+                client.isAlive = false;
+
+                client.ping();
+            }
+
+    }, 30000);
+
+
+    wss.on("close", () => {
+        clearInterval(heartbeatInterval);
+    });
+
+    return wss;
+};
+
+export const broadcastToMatch = (matchId, data) => {
+
+    if (!wss) return;
+
+    const message = JSON.stringify(data);
+
+    for (const client of wss.clients) {
+
+        if (
+            client.readyState !== WebSocket.OPEN ||
+            client.matchId !== matchId
+        ) {
+            continue;
+        }
+
+        if (data.type === "ball") {
+
+            if (client.isReplaying) {
+                client.buffer.push(data);
+            } else {
+                sendBall(client, data);
+            }
+
+        } else {
+
+            client.send(message);
+
+        }
+    }
+};
