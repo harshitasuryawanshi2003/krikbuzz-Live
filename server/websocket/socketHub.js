@@ -87,9 +87,35 @@ export const initializeWebSocket = (server) => {
                 return;
             }
 
+            // const replayUntil = match.lastSeq;
+
+            // // Fetch missed deliveries
+            // const missedBalls = await Ball.find({
+            //     matchId,
+            //     seq: {
+            //         $gt: since,
+            //         $lte: replayUntil
+            //     }
+            // }).sort({ seq: 1 }).lean();
+
+            // // Send historical deliveries
+            // for (const ball of missedBalls) {
+            //     sendBall(socket, formatBall(ball));
+            // }
+
+            // // Send deliveries generated during replay
+            // socket.buffer.sort((a, b) => a.seq - b.seq);
+
+            // for (const ball of socket.buffer) {
+            //     sendBall(socket, ball);
+            // }
+
+            // // Switch to live mode
+            // socket.buffer = [];
+            // socket.isReplaying = false;
+
             const replayUntil = match.lastSeq;
 
-            // Fetch missed deliveries
             const missedBalls = await Ball.find({
                 matchId,
                 seq: {
@@ -98,21 +124,38 @@ export const initializeWebSocket = (server) => {
                 }
             }).sort({ seq: 1 }).lean();
 
-            // Send historical deliveries
+            // 1. Replay historical balls
             for (const ball of missedBalls) {
                 sendBall(socket, formatBall(ball));
             }
 
-            // Send deliveries generated during replay
+            if (socket.readyState !== WebSocket.OPEN) {
+                return;
+            }
+
+            // 2. Send match snapshot at replay boundary
+            socket.send(JSON.stringify({
+                type: "snapshot",
+                seq: replayUntil,
+                match: match
+            }));
+
+            // 3. Send buffered live deliveries
             socket.buffer.sort((a, b) => a.seq - b.seq);
 
             for (const ball of socket.buffer) {
                 sendBall(socket, ball);
             }
 
-            // Switch to live mode
+            // 4. Clear buffer
             socket.buffer = [];
             socket.isReplaying = false;
+
+            // 5. Inform frontend that replay is complete
+            socket.send(JSON.stringify({
+                type: "replay_complete",
+                seq: socket.lastSeq
+            }));
 
             console.log(
                 `Client subscribed to ${matchId}, ` +

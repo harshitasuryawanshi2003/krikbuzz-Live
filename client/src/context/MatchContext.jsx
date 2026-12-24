@@ -1,0 +1,198 @@
+import {
+    createContext,
+    useContext,
+    useEffect,
+    useState
+} from "react";
+
+import {
+    getMatches,
+    getBalls
+} from "../services/matchService";
+
+import { useWebSocket } from "../hooks/useWebSocket";
+
+const MatchContext = createContext(null);
+
+const MATCH_ID = "demo";
+const MAX_BALLS = 50;
+
+export const MatchProvider = ({ children }) => {
+
+    const [match, setMatch] = useState(null);
+    const [teams, setTeams] = useState([]);
+    const [balls, setBalls] = useState([]);
+
+    const [initialSeq, setInitialSeq] = useState(null);
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
+    // Fetch initial match information
+    useEffect(() => {
+        let isActive = true;
+
+        const loadMatch = async () => {
+            try {
+                setLoading(true);
+                setError(null);
+
+                const data = await getMatches();
+
+                const currentMatch = data.matches.find(
+                    item => item.matchId === MATCH_ID
+                );
+
+                if (!currentMatch) {
+                    throw new Error("Match not found");
+                }
+
+                const since = Math.max(
+                    0,
+                    currentMatch.lastSeq - MAX_BALLS
+                );
+
+                const ballData = await getBalls(
+                    MATCH_ID,
+                    since
+                );
+
+                const recentBalls = ballData.balls
+                    .filter(ball =>
+                        ball.cycleId === currentMatch.cycleId &&
+                        ball.seq <= currentMatch.lastSeq
+                    )
+                    .slice(-MAX_BALLS);
+
+                if (!isActive) return;
+
+                setMatch(currentMatch);
+                setTeams(data.teams);
+                setBalls(recentBalls);
+
+                setInitialSeq(currentMatch.lastSeq);
+
+            } catch (err) {
+                if (!isActive) return;
+
+                setError(
+                    err.response?.data?.message ||
+                    err.message ||
+                    "Failed to load match"
+                );
+
+            } finally {
+                if (isActive) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        loadMatch();
+
+        return () => {
+            isActive = false;
+        };
+
+    }, []);
+
+    // Handle incoming WebSocket messages
+    const handleMessage = (data) => {
+
+        if (data.type === "ball") {
+
+            setBalls(previousBalls => {
+
+                const currentBalls = previousBalls.filter(
+                    ball => ball.cycleId === data.cycleId
+                );
+
+                const exists = currentBalls.some(
+                    ball => ball.seq === data.seq
+                );
+
+                if (exists) {
+                    return currentBalls;
+                }
+
+                // Avoid storing full match snapshot
+                // inside every frontend ball entry
+                const { match: snapshot, ...ball } = data;
+
+                return [...currentBalls, ball]
+                    .slice(-MAX_BALLS);
+            });
+
+            if (data.match) {
+                setMatch(previousMatch => {
+                    if (
+                        previousMatch &&
+                        previousMatch.lastSeq > data.match.lastSeq
+                    ) {
+                        return previousMatch;
+                    }
+
+                    return data.match;
+                });
+            }
+        }
+
+        if (data.type === "snapshot") {
+
+            setMatch(previousMatch => {
+                if (
+                    previousMatch &&
+                    previousMatch.lastSeq > data.match.lastSeq
+                ) {
+                    return previousMatch;
+                }
+
+                return data.match;
+            });
+
+            setBalls(previousBalls =>
+                previousBalls.filter(
+                    ball => ball.cycleId === data.match.cycleId
+                )
+            );
+        }
+
+        if (data.type === "commentary") {
+            setBalls(previousBalls =>
+                previousBalls.map(ball =>
+                    ball.seq === data.seq
+                        ? {
+                            ...ball,
+                            commentary: data.commentary
+                        }
+                        : ball
+                )
+            );
+        }
+    };
+
+    const { connectionStatus } = useWebSocket(
+        MATCH_ID,
+        initialSeq,
+        handleMessage
+    );
+
+    return (
+        <MatchContext.Provider
+            value={{
+                match,
+                teams,
+                balls,
+                loading,
+                error,
+                connectionStatus
+            }}
+        >
+            {children}
+        </MatchContext.Provider>
+    );
+};
+
+export const useMatch = () => {
+    return useContext(MatchContext);
+};

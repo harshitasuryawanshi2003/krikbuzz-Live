@@ -3,6 +3,7 @@ import Auth from "./pages/Auth";
 import Home from "./pages/Home";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { useAuth } from "./context/AuthContext";
+import { MatchProvider } from "./context/MatchContext";
 
 function App() {
     const { isAuthenticated } = useAuth();
@@ -24,7 +25,9 @@ function App() {
                     path="/"
                     element={
                         <ProtectedRoute>
-                            <Home />
+                            <MatchProvider>
+                                <Home />
+                            </MatchProvider>
                         </ProtectedRoute>
                     }
                 />

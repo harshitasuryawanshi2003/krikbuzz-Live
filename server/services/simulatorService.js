@@ -140,8 +140,11 @@ export const simulateDelivery = async (matchId = "demo") => {
 
         });
 
-        broadcastToMatch(matchId, result.ball);
-
+        broadcastToMatch(matchId, {
+            ...result.ball,
+            match: result.match
+        });
+        
         return result;
 
     } finally {
