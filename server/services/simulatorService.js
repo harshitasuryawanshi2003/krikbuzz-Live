@@ -7,6 +7,7 @@ import Team from "../models/Team.js";
 import { generateDelivery } from "../utils/generateDelivery.js";
 import { formatBall } from "../utils/formatBall.js";
 import { broadcastToMatch } from "../websocket/socketHub.js";
+import { scoreOverPredictions, cancelInningsPredictions} from "./predictionService.js";
 
 import {
     applyDelivery,
@@ -20,7 +21,7 @@ import {
     startNextCycle
 } from "./matchService.js";
 
-export const simulateDelivery = async (matchId = "demo") => {
+const simulateDelivery = async (matchId = "demo") => {
 
     const session = await mongoose.startSession();
 
@@ -30,16 +31,14 @@ export const simulateDelivery = async (matchId = "demo") => {
 
         await session.withTransaction(async () => {
 
-            // 1. Fetch current match
             const match = await Match.findOne({
-                matchId: matchId
+                matchId
             }).session(session);
 
             if (!match) {
                 throw new Error("Match not found");
             }
 
-            // 2. Fetch participating teams
             const team1 = await Team.findOne({
                 id: match.team1
             }).session(session);
@@ -52,54 +51,110 @@ export const simulateDelivery = async (matchId = "demo") => {
                 throw new Error("Teams not found");
             }
 
-            // 3. Start new cycle if match completed
+            // Start a new match cycle if required
+
             if (match.status === "completed") {
                 startNextCycle(match, team1, team2);
             }
 
-            // 4. Get current innings
             const innings =
                 match.innings[match.currentInnings - 1];
 
-            // 5. Capture details before delivery
             const batterId = innings.striker;
+
             const bowlerId = innings.currentBowler;
 
             const over = Math.floor(
                 innings.legalBalls / 6
             );
 
-            // 6. Generate and apply delivery
             const delivery = generateDelivery();
 
-            const { overCompleted } =
-                applyDelivery(innings, delivery);
+            const { overCompleted } = applyDelivery(
+                innings,
+                delivery
+            );
 
-            // 7. Increment sequence
             match.lastSeq++;
 
-            // 8. Prepare ball document
             const ballData = {
-                matchId: match.matchId,
-                cycleId: match.cycleId,
-                seq: match.lastSeq,
-                innings: innings.number,
-                over: over,
 
-                batterId: batterId,
-                bowlerId: bowlerId,
+                matchId: match.matchId,
+
+                cycleId: match.cycleId,
+
+                seq: match.lastSeq,
+
+                innings: innings.number,
+
+                over,
+
+                batterId,
+
+                bowlerId,
 
                 ...delivery,
 
                 score: innings.runs,
+
                 wickets: innings.wickets,
+
                 legalBalls: innings.legalBalls,
 
                 commentary: null
             };
 
-            // 9. Handle match progression
-            if (isInningsComplete(match, innings)) {
+            // Check innings completion
+
+            const inningsCompleted =
+                isInningsComplete(match, innings);
+
+            // Save the delivery BEFORE scoring predictions
+
+            const [savedBall] = await Ball.create(
+                [ballData],
+                { session }
+            );
+
+            let scoredCount = 0;
+
+            let cancelledCount = 0;
+
+            // Evaluate predictions for completed over
+
+            if (overCompleted) {
+
+                scoredCount = await scoreOverPredictions(
+
+                    match.matchId,
+
+                    match.cycleId,
+
+                    innings.number,
+
+                    over,
+
+                    session
+
+                );
+            }
+
+            // Cancel remaining predictions if innings ends
+
+            if (inningsCompleted) {
+
+                cancelledCount =
+                    await cancelInningsPredictions(
+
+                        match.matchId,
+
+                        match.cycleId,
+
+                        innings.number,
+
+                        session
+
+                    );
 
                 if (match.currentInnings === 1) {
 
@@ -121,35 +176,72 @@ export const simulateDelivery = async (matchId = "demo") => {
             } else if (overCompleted) {
 
                 handleOverCompletion(innings);
+
             }
 
-            // 10. Save ball and match atomically
-            const [savedBall] = await Ball.create(
-                [ballData],
-                { session: session }
-            );
+            // Save updated match state
 
-            await match.save({
-                session: session
-            });
+            await match.save({ session });
 
             result = {
+
                 ball: formatBall(savedBall),
-                match: match.toObject()
+
+                match: match.toObject(),
+
+                scoredCount,
+
+                cancelledCount
             };
 
         });
 
+        // Broadcast only after successful transaction
+
         broadcastToMatch(matchId, {
+
             ...result.ball,
+
             match: result.match
+
         });
-        
+
+        // Notify clients that prediction data has changed
+
+        if (
+            result.scoredCount > 0 ||
+            result.cancelledCount > 0
+        ) {
+
+            broadcastToMatch(matchId, {
+
+                type: "predictions_updated",
+
+                matchId,
+
+                cycleId: result.ball.cycleId,
+
+                innings: result.ball.innings,
+
+                over: result.ball.over
+
+            });
+
+            console.log(
+
+                `Predictions scored: ${result.scoredCount}, ` +
+
+                `Cancelled: ${result.cancelledCount}`
+
+            );
+        }
+
         return result;
 
     } finally {
 
         await session.endSession();
+
     }
 };
 

@@ -27,6 +27,7 @@ export const MatchProvider = ({ children }) => {
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
+    const [predictionVersion, setPredictionVersion] = useState(0);
 
     // Fetch initial match information
     useEffect(() => {
@@ -169,6 +170,12 @@ export const MatchProvider = ({ children }) => {
                 )
             );
         }
+
+        if (data.type === "predictions_updated") {
+
+            setPredictionVersion(previous => previous + 1);
+
+        }
     };
 
     const { connectionStatus } = useWebSocket(
@@ -185,7 +192,8 @@ export const MatchProvider = ({ children }) => {
                 balls,
                 loading,
                 error,
-                connectionStatus
+                connectionStatus,
+                predictionVersion
             }}
         >
             {children}

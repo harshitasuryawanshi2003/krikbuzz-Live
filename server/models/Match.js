@@ -186,7 +186,11 @@ const matchSchema = new mongoose.Schema(
         previousResult: {
             type: resultSchema,
             default: null
-        }
+        },
+        predictionVersion: {
+            type: Number,
+            default: 0
+        },
     },
     { timestamps: true }
 );

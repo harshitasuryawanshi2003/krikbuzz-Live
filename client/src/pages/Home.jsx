@@ -7,6 +7,8 @@ import BottomNav from "../components/BottomNav";
 import Scoreboard from "../components/Scoreboard";
 import Commentary from "../features/Commentary";
 import Scorecard from "../features/Scorecard";
+import Predictions from "../features/Predictions";
+import Leaderboard from "../features/Leaderboard";
 
 const Home = () => {
 
@@ -25,10 +27,10 @@ const Home = () => {
                 return <Scorecard />;
 
             case "predictions":
-                return <h2>Predict the Next Over</h2>;
+                return <Predictions />;
 
             case "leaderboard":
-                return <h2>Leaderboard</h2>;
+                return <Leaderboard />;
 
             case "chat":
                 return <h2>Fan Chat</h2>;
