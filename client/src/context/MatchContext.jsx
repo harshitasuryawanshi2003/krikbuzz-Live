@@ -112,6 +112,27 @@ export const MatchProvider = ({ children }) => {
     // Handle incoming WebSocket messages
     const handleMessage = (data) => {
 
+        if (data.type === "resync") {
+
+            // Replace outdated match state
+            setMatch(data.match);
+
+            // Replace outdated balls with recent highlights
+            setBalls(
+                (data.highlights || [])
+                    .filter(ball =>
+                        ball.cycleId === data.match.cycleId
+                    )
+                    .sort((a, b) => a.seq - b.seq)
+                    .slice(-MAX_BALLS)
+            );
+
+            // Refresh predictions and leaderboard
+            setPredictionVersion(previous => previous + 1);
+
+            return;
+        }
+
         if (data.type === "ball") {
 
             setBalls(previousBalls => {
@@ -171,7 +192,7 @@ export const MatchProvider = ({ children }) => {
         }
 
         if (data.type === "commentary") {
-            
+
             setBalls(previousBalls =>
                 previousBalls.map(ball =>
                     ball.seq === data.seq

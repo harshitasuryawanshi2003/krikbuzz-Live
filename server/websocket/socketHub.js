@@ -4,6 +4,8 @@ import Ball from "../models/Ball.js";
 import { formatBall } from "../utils/formatBall.js";
 
 let wss = null;
+const MAX_REPLAY_BALLS = 500;
+const MAX_HIGHLIGHTS = 50;
 
 const sendBall = (socket, ball) => {
 
@@ -87,46 +89,78 @@ export const initializeWebSocket = (server) => {
                 return;
             }
 
-            // const replayUntil = match.lastSeq;
-
-            // // Fetch missed deliveries
-            // const missedBalls = await Ball.find({
-            //     matchId,
-            //     seq: {
-            //         $gt: since,
-            //         $lte: replayUntil
-            //     }
-            // }).sort({ seq: 1 }).lean();
-
-            // // Send historical deliveries
-            // for (const ball of missedBalls) {
-            //     sendBall(socket, formatBall(ball));
-            // }
-
-            // // Send deliveries generated during replay
-            // socket.buffer.sort((a, b) => a.seq - b.seq);
-
-            // for (const ball of socket.buffer) {
-            //     sendBall(socket, ball);
-            // }
-
-            // // Switch to live mode
-            // socket.buffer = [];
-            // socket.isReplaying = false;
 
             const replayUntil = match.lastSeq;
 
-            const missedBalls = await Ball.find({
-                matchId,
-                seq: {
-                    $gt: since,
-                    $lte: replayUntil
-                }
-            }).sort({ seq: 1 }).lean();
+            const missedCount = replayUntil - since;
 
-            // 1. Replay historical balls
-            for (const ball of missedBalls) {
-                sendBall(socket, formatBall(ball));
+            let missedBalls = [];
+
+            let requiresReset = missedCount > MAX_REPLAY_BALLS;
+
+            // Fetch missed balls only if the gap is reasonable
+            if (!requiresReset && missedCount > 0) {
+
+                missedBalls = await Ball.find({
+                    matchId,
+                    seq: {
+                        $gt: since,
+                        $lte: replayUntil
+                    }
+                }).sort({ seq: 1 }).lean();
+
+                // Check whether some historical balls have expired
+                if (missedBalls.length !== missedCount) {
+                    requiresReset = true;
+                }
+            }
+
+            if (socket.readyState !== WebSocket.OPEN) {
+                return;
+            }
+
+            if (requiresReset) {
+
+                // Fetch recent highlights from the current match cycle
+                const highlights = await Ball.find({
+                    matchId,
+                    cycleId: match.cycleId,
+                    seq: {
+                        $gt: since,
+                        $lte: replayUntil
+                    },
+                    $or: [
+                        { isWicket: true },
+                        { batRuns: { $in: [4, 6] } }
+                    ]
+                })
+                    .sort({ seq: -1 })
+                    .limit(MAX_HIGHLIGHTS)
+                    .lean();
+
+                if (socket.readyState !== WebSocket.OPEN) {
+                    return;
+                }
+
+                socket.send(JSON.stringify({
+                    type: "resync",
+                    seq: replayUntil,
+                    match: match,
+                    highlights: highlights.reverse().map(formatBall),
+                    reason: missedCount > MAX_REPLAY_BALLS
+                        ? "replay_limit_exceeded"
+                        : "history_expired"
+                }));
+
+                // Advance the sequence to the snapshot boundary
+                socket.lastSeq = replayUntil;
+
+            } else {
+
+                // Normal replay for short disconnections
+                for (const ball of missedBalls) {
+                    sendBall(socket, formatBall(ball));
+                }
             }
 
             if (socket.readyState !== WebSocket.OPEN) {
@@ -159,7 +193,11 @@ export const initializeWebSocket = (server) => {
 
             console.log(
                 `Client subscribed to ${matchId}, ` +
-                `replayed ${missedBalls.length} balls`
+                (
+                    requiresReset
+                        ? `resynchronized at seq ${replayUntil}`
+                        : `replayed ${missedBalls.length} balls`
+                )
             );
 
         } catch (error) {

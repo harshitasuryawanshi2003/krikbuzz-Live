@@ -48,6 +48,14 @@ export const useWebSocket = (
 
                 try {
                     const data = JSON.parse(event.data);
+                    
+                    if (data.type === "resync") {
+                        onMessageRef.current(data);
+
+                        lastSeqRef.current = data.seq;
+
+                        return;
+                    }
 
                     if (data.type === "commentary") {
                         console.log("AI commentary received:", data);
