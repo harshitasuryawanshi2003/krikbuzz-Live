@@ -44,11 +44,11 @@ export const generateCommentary = async (ball) => {
         const players = teams.flatMap(team => team.players);
 
         const batter = players.find(
-            player => player.playerId === ball.batterId
+            player => player.id === ball.batterId
         );
 
         const bowler = players.find(
-            player => player.playerId === ball.bowlerId
+            player => player.id === ball.bowlerId
         );
 
         const prompt = `

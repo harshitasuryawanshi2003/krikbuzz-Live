@@ -10,6 +10,7 @@ import Scorecard from "../features/Scorecard";
 import Predictions from "../features/Predictions";
 import Leaderboard from "../features/Leaderboard";
 import FanChat from "../features/FanChat";
+import AskMatch from "../features/AskMatch";
 
 const Home = () => {
 
@@ -89,21 +90,21 @@ const Home = () => {
             {/* AI assistant panel */}
 
             {showAI && (
-
                 <section
-                    aria-label="Krikbuzz AI assistant"
-                    className="fixed inset-0 z-50
+                        aria-label="Krikbuzz AI assistant"
+                        className="fixed inset-0 z-50
                         sm:inset-auto sm:top-20
                         sm:bottom-24 sm:right-6
                         sm:w-96 bg-app-card
                         sm:rounded-2xl
                         border border-app-border
-                        shadow-2xl flex flex-col"
+                        shadow-2xl flex flex-col
+                        min-h-0 overflow-hidden"
                 >
 
                     <div className="flex items-center
                         justify-between p-4
-                        border-b border-app-border">
+                        border-b border-app-border shrink-0" >
 
                         <div className="flex items-center gap-2">
 
@@ -128,10 +129,8 @@ const Home = () => {
 
                     </div>
 
-                    <div className="p-5 text-app-muted">
-
-                        Ask questions based on actual match data.
-
+                    <div className="flex flex-col flex-1 min-h-0">
+                        <AskMatch />
                     </div>
 
                 </section>

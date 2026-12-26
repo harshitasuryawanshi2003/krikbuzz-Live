@@ -7,6 +7,8 @@ import { getMyPredictions, submitPrediction } from "../controllers/predictionCon
 import { getLeaderboard } from "../controllers/leaderboardController.js";
 import { getChatMessages, sendMessage } from "../controllers/chatController.js";
 import { chatRateLimiter } from "../middleware/chatRateLimiter.js";
+import { askQuestion } from "../controllers/askController.js";
+import { askRateLimiter } from "../middleware/askRateLimiter.js";
 
 const router = express.Router();
 
@@ -27,5 +29,7 @@ router.get("/:id/leaderboard",authenticate, getLeaderboard);
 router.post("/:id/chat", authenticate, isFan,chatRateLimiter,sendMessage);
 
 router.get("/:id/chat",authenticate, getChatMessages);
+
+router.post("/:id/ask",authenticate,askRateLimiter,askQuestion);
 
 export default router;
