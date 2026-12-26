@@ -17,7 +17,9 @@ const app = express();
 const server = http.createServer(app);
 
 // Middleware
-app.use(cors());
+app.use(cors({
+    origin: process.env.CLIENT_URL || "http://localhost:5173"
+}));
 app.use(express.json({ limit: "16kb" }));
 
 // Health endpoint
@@ -50,7 +52,7 @@ const startServer = async () => {
 
     initializeWebSocket(server);
 
-    server.listen(PORT, () => {
+    server.listen(PORT,"0.0.0.0", () => {
         console.log(`Server running on port ${PORT}`);
 
         startSimulator("demo", 3000);
