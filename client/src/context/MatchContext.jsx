@@ -2,7 +2,8 @@ import {
     createContext,
     useContext,
     useEffect,
-    useState
+    useState,
+    useCallback
 } from "react";
 
 import {
@@ -28,6 +29,17 @@ export const MatchProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [predictionVersion, setPredictionVersion] = useState(0);
+    const [chatMessages, setChatMessages] = useState([]);
+
+    const addChatMessages = useCallback((messages) => {
+
+        setChatMessages(previous =>
+
+            mergeChatMessages(previous, messages)
+
+        );
+
+    }, []);
 
     // Fetch initial match information
     useEffect(() => {
@@ -176,6 +188,12 @@ export const MatchProvider = ({ children }) => {
             setPredictionVersion(previous => previous + 1);
 
         }
+
+        if (data.type === "chat") {
+
+            addChatMessages([data.message]);
+
+        }
     };
 
     const { connectionStatus } = useWebSocket(
@@ -193,13 +211,42 @@ export const MatchProvider = ({ children }) => {
                 loading,
                 error,
                 connectionStatus,
-                predictionVersion
+                predictionVersion,
+                chatMessages,
+                addChatMessages
             }}
         >
             {children}
         </MatchContext.Provider>
     );
 };
+
+const mergeChatMessages = (previous, incoming) => {
+
+    const messageMap = new Map();
+
+    for (const message of [...previous, ...incoming]) {
+
+        messageMap.set(message._id, message);
+
+    }
+
+    return Array.from(messageMap.values())
+
+        .sort((a, b) => {
+
+            const difference =
+                new Date(a.createdAt) -
+                new Date(b.createdAt);
+
+            return difference ||
+                a._id.localeCompare(b._id);
+
+        })
+
+        .slice(-50);
+};
+
 
 export const useMatch = () => {
     return useContext(MatchContext);

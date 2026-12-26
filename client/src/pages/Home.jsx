@@ -9,6 +9,7 @@ import Commentary from "../features/Commentary";
 import Scorecard from "../features/Scorecard";
 import Predictions from "../features/Predictions";
 import Leaderboard from "../features/Leaderboard";
+import FanChat from "../features/FanChat";
 
 const Home = () => {
 
@@ -33,7 +34,7 @@ const Home = () => {
                 return <Leaderboard />;
 
             case "chat":
-                return <h2>Fan Chat</h2>;
+                return <FanChat />;
 
             default:
                 return null;
