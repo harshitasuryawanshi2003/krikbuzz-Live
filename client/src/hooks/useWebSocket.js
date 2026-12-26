@@ -49,6 +49,12 @@ export const useWebSocket = (
                 try {
                     const data = JSON.parse(event.data);
 
+                    if (data.type === "commentary") {
+                        console.log("AI commentary received:", data);
+                         onMessageRef.current(data);
+                         return;
+                    }
+
                     if (data.type === "ball") {
                         if (data.seq <= lastSeqRef.current) {
                             return;

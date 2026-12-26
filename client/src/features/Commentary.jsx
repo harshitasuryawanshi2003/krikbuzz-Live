@@ -4,10 +4,7 @@ import { Languages } from "lucide-react";
 import { useMatch } from "../context/MatchContext";
 import BallIndicator from "../components/BallIndicator";
 
-import {
-    getPlayerName,
-    generateBasicCommentary
-} from "../utils/cricketUtils";
+import { getPlayerName,generateBasicCommentary} from "../utils/cricketUtils";
 
 const Commentary = () => {
 
@@ -227,6 +224,12 @@ const Commentary = () => {
                                 <p className="text-sm font-medium mb-1">
                                     {bowler} to {batter}
                                 </p>
+
+                                {language === "en" && ball.commentary && (
+                                    <span className="text-xs text-app-primary">
+                                        ✨ AI Commentary
+                                    </span>
+                                )}
 
                                 <p
                                     lang={language === "hi"

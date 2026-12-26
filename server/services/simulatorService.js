@@ -8,6 +8,7 @@ import { generateDelivery } from "../utils/generateDelivery.js";
 import { formatBall } from "../utils/formatBall.js";
 import { broadcastToMatch } from "../websocket/socketHub.js";
 import { scoreOverPredictions, cancelInningsPredictions} from "./predictionService.js";
+import { generateCommentary } from "./commentaryService.js";
 
 import {
     applyDelivery,
@@ -205,6 +206,8 @@ const simulateDelivery = async (matchId = "demo") => {
             match: result.match
 
         });
+
+        void generateCommentary(result.ball);
 
         // Notify clients that prediction data has changed
 
